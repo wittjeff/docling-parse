@@ -285,7 +285,13 @@ namespace pdflib
                          std::string& cs_key,
                          std::string name);
 
+    // DeviceGray and DeviceRGB components lie in [0, 1] (8.6.4.2, 8.6.4.3).
+    // Operands outside it are clamped, as for DeviceCMYK, so that 0-255 holds
+    // downstream: real files write 1.004, and Acrobat draws the shadow of a
+    // beveled push button as its background minus 0.25 per component.
+    static int unit_to_255(double v);
     static std::array<int, 3> gray_to_rgb(double gray);
+    static std::array<int, 3> rgb_to_rgb(double r, double g, double b);
     static std::array<int, 3> cmyk_to_rgb(double c, double m, double y, double k);
 
   private:
@@ -494,10 +500,20 @@ namespace pdflib
     return false;
   }
 
+  int pdf_state<GRPH>::unit_to_255(double v)
+  {
+    return static_cast<int>(std::round(255.0*std::min(1.0, std::max(0.0, v))));
+  }
+
   std::array<int, 3> pdf_state<GRPH>::gray_to_rgb(double gray)
   {
-    int v = static_cast<int>(std::round(255.0*gray));
+    int v = unit_to_255(gray);
     return {v, v, v};
+  }
+
+  std::array<int, 3> pdf_state<GRPH>::rgb_to_rgb(double r, double g, double b)
+  {
+    return {unit_to_255(r), unit_to_255(g), unit_to_255(b)};
   }
 
   std::array<int, 3> pdf_state<GRPH>::cmyk_to_rgb(double c, double m, double y, double k)
@@ -573,9 +589,7 @@ namespace pdflib
         }
       case 3:
         {
-          rgb = {static_cast<int>(std::round(255.0*comps[0])),
-                 static_cast<int>(std::round(255.0*comps[1])),
-                 static_cast<int>(std::round(255.0*comps[2]))};
+          rgb = rgb_to_rgb(comps[0], comps[1], comps[2]);
           result.color_set = true;
           return result;
         }
@@ -901,12 +915,10 @@ namespace pdflib
   {
     if(not verify(instructions, 3, __FUNCTION__) ) { return; }
 
-    int r = static_cast<int>(std::round(255.0*instructions[0].to_double()));
-    int g = static_cast<int>(std::round(255.0*instructions[1].to_double()));
-    int b = static_cast<int>(std::round(255.0*instructions[2].to_double()));
-
     stroking_cs_key = "";
-    rgb_stroking_ops = {r, g, b};
+    rgb_stroking_ops = rgb_to_rgb(instructions[0].to_double(),
+                                  instructions[1].to_double(),
+                                  instructions[2].to_double());
   }
 
   void pdf_state<GRPH>::rg(std::vector<qpdf_stream_instruction>& instructions)
@@ -914,12 +926,10 @@ namespace pdflib
     fill_is_unresolved_pattern = false;
     if(not verify(instructions, 3, __FUNCTION__) ) { return; }
 
-    int r = static_cast<int>(std::round(255.0*instructions[0].to_double()));
-    int g = static_cast<int>(std::round(255.0*instructions[1].to_double()));
-    int b = static_cast<int>(std::round(255.0*instructions[2].to_double()));
-
     filling_cs_key = "";
-    rgb_filling_ops = {r, g, b};
+    rgb_filling_ops = rgb_to_rgb(instructions[0].to_double(),
+                                 instructions[1].to_double(),
+                                 instructions[2].to_double());
   }
 
   void pdf_state<GRPH>::K(std::vector<qpdf_stream_instruction>& instructions)
