@@ -287,8 +287,8 @@ namespace pdflib
 
     // DeviceGray and DeviceRGB components lie in [0, 1] (8.6.4.2, 8.6.4.3).
     // Operands outside it are clamped, as for DeviceCMYK, so that 0-255 holds
-    // downstream: real files write 1.004, and Acrobat draws the shadow of a
-    // beveled push button as its background minus 0.25 per component.
+    // downstream: real files write 1.004, and Adobe LiveCycle Designer draws
+    // the shadow of a beveled push button as its background minus 64/255.
     static int unit_to_255(double v);
     static std::array<int, 3> gray_to_rgb(double gray);
     static std::array<int, 3> rgb_to_rgb(double r, double g, double b);

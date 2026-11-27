@@ -2,9 +2,9 @@
 """Device colour operands outside [0, 1] (PDF 32000-1, 8.6.4.2 and 8.6.4.3).
 
 DeviceGray and DeviceRGB components lie in [0, 1], but real files step
-outside it: one bo10k table writes `1.004 0.898 0.722 rg`, and Acrobat draws
-the shadow of a beveled push button as its background minus 0.25, so a yellow
-button gets `0.749 0.749 -0.251 rg`. Read unclamped, those become 256 and -64.
+outside it: one bo10k table writes `1.004 0.898 0.722 rg`, and Adobe LiveCycle
+Designer draws the shadow of a beveled push button as its background minus
+64/255, so a yellow button gets `0.749 0.749 -0.251 rg`. Read unclamped, those become 256 and -64.
 The parsed shape then fails docling-core's 0-255 `ColorRGBA` check, which
 takes the whole page down, and the renderer packs the out-of-range byte into
 its neighbours, so a light peach fill paints teal.
