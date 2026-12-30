@@ -562,13 +562,33 @@ namespace pdflib
                                       const page_item<PAGE_CELL>& rhs);
 
     /**
+     * @brief Tests whether two left-to-right cells stand on one baseline.
+     *
+     * Compares the text origins, not the boxes. A font without a usable
+     * ascent and descent, and a Type 3 font, give each cell the box of its
+     * ink, and the ink of two neighbors on one line need not meet: `_` lies
+     * below the letters beside it, `"` above the comma after it.
+     *
+     * @param lhs Previous cell, which defines the local writing frame.
+     * @param rhs Candidate following cell.
+     * @return True when both origins lie within a tenth of the smaller text
+     * height of one baseline. False when a cell has no text placement or is
+     * right to left: those runs are joined by collect_line_runs().
+     * @par Complexity O(1).
+     */
+    static bool on_one_baseline(const page_item<PAGE_CELL>& lhs,
+                                const page_item<PAGE_CELL>& rhs);
+
+    /**
      * @brief Decides whether two visible cells continue the same text line.
      *
      * Requires nearly parallel writing axes, a cursor-placement gap between
      * one backward and four forward neighboring character advances, and
-     * positive facing-edge overlap. The overlap requirement is relaxed only
-     * when placement-aware cursors touch or rewind, which is how vertically
-     * offset scripts, fraction parts, and stacked delimiters are positioned.
+     * positive facing-edge overlap. The overlap requirement is relaxed when
+     * both cells stand on one baseline, because a box can be as small as the
+     * ink of its glyph, and when placement-aware cursors touch or rewind,
+     * which is how vertically offset scripts, fraction parts, and stacked
+     * delimiters are positioned.
      * The gap bounds still separate source-order column resets and forward
      * layout jumps. Word boundaries are inferred later.
      *
@@ -1409,6 +1429,25 @@ namespace pdflib
     return std::min(lhs_max, rhs_max) - std::max(lhs_min, rhs_min);
   }
 
+  inline bool page_item_sanitator<PAGE_CELLS>::on_one_baseline(
+      const page_item<PAGE_CELL>& lhs,
+      const page_item<PAGE_CELL>& rhs)
+  {
+    if(not lhs.has_text_placement or not rhs.has_text_placement or
+       not lhs.left_to_right or not rhs.left_to_right)
+      {
+        return false;
+      }
+
+    const double nx = -lhs.writing_axis_y;
+    const double ny = lhs.writing_axis_x;
+    const double baseline_offset = std::abs(
+      (rhs.text_origin_x - lhs.text_origin_x) * nx +
+      (rhs.text_origin_y - lhs.text_origin_y) * ny);
+    return baseline_offset <=
+           0.1 * std::min(lhs.nominal_text_height, rhs.nominal_text_height);
+  }
+
   inline bool page_item_sanitator<PAGE_CELLS>::continues_line(
       const page_item<PAGE_CELL>& lhs,
       const page_item<PAGE_CELL>& rhs)
@@ -1446,6 +1485,7 @@ namespace pdflib
                                          cell_advance_length(rhs));
     const double gap = forward_gap(lhs, rhs);
     if(facing_edge_overlap(lhs, rhs) <= 1.e-6 and
+       not on_one_baseline(lhs, rhs) and
        not is_local_positioned_attachment(lhs, rhs))
       {
         return false;
