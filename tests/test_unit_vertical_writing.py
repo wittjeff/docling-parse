@@ -176,3 +176,33 @@ def test_vertical_render_basepoint_is_horizontal_glyph_origin():
 
     assert abs(first["base_x0"] - quad["r_x0"]) < 0.5
     assert abs(first["base_y0"] - 132.4) < 0.5
+
+
+def _lines_and_words(content: str) -> tuple[List[str], List[str]]:
+    page = parse_results(_build_pdf(content, "/Identity-V"), page_numbers=[1])[1].page
+    return (
+        page.cells(dp.CellKind.line_cells).text(),
+        page.cells(dp.CellKind.word_cells).text(),
+    )
+
+
+def test_vertical_run_is_one_line():
+    """Glyphs under each other share a baseline, although their boxes do not overlap."""
+    assert _lines_and_words(CONTENT) == (["ABC"], ["ABC"])
+
+
+def test_vertical_columns_stay_apart():
+    """The next column starts beside the first one, at the top."""
+    content = (
+        "BT /C0_0 1 Tf 20 0 0 20 100 150 Tm <00010002> Tj "
+        "20 0 0 20 70 150 Tm <0003> Tj ET"
+    )
+    assert _lines_and_words(content) == (["AB", "C"], ["AB", "C"])
+
+
+def test_far_part_of_a_vertical_column_stays_apart():
+    """The gap limit of a line, four advances, holds down the column too."""
+    content = (
+        "BT /C0_0 1 Tf 20 0 0 20 100 190 Tm <0001> Tj 20 0 0 20 100 60 Tm <0002> Tj ET"
+    )
+    assert _lines_and_words(content) == (["A", "B"], ["A", "B"])

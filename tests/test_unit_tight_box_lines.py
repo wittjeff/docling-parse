@@ -8,6 +8,9 @@ character the box of its ink. The box of `_` lies below the boxes of the
 letters beside it, and the box of `"` lies above the comma after it. Each of
 them was cut into a line of its own, and `order_id` read `order _ id`
 (docling-pdf#496). The glyphs of a Type 3 font have such boxes too.
+
+A glyph with an advance of 0 has a box of full height but no width. The line
+was cut after it for the same reason: the box meets no other box.
 """
 
 from functools import cache
@@ -66,11 +69,12 @@ def _font_program() -> bytes:
     return out.getvalue()
 
 
-def _widths() -> str:
-    return (
-        f"/FirstChar {FIRST} /LastChar {LAST} "
-        f"/Widths [{' '.join([str(ADVANCE)] * (LAST - FIRST + 1))}]"
+def _widths(without_advance: str = "") -> str:
+    widths = (
+        "0" if chr(code) in without_advance else str(ADVANCE)
+        for code in range(FIRST, LAST + 1)
     )
+    return f"/FirstChar {FIRST} /LastChar {LAST} /Widths [{' '.join(widths)}]"
 
 
 def _zero_metrics_font() -> list:
@@ -82,6 +86,18 @@ def _zero_metrics_font() -> list:
         "/FontBBox [0 -200 1000 800] /ItalicAngle 0 /Ascent 0 /Descent 0 "
         "/CapHeight 0 /StemV 80 /FontFile2 7 0 R >>",
         stream_object(f"/Length1 {len(program)}", program),
+    ]
+
+
+def _font_with_a_comma_without_advance() -> list:
+    # usable metrics, so that the boxes have the full height
+    return [
+        "<< /Type /Font /Subtype /TrueType /BaseFont /Plain "
+        f"{_widths(without_advance=',')} /Encoding /WinAnsiEncoding "
+        "/FontDescriptor 6 0 R >>",
+        "<< /Type /FontDescriptor /FontName /Plain /Flags 32 "
+        "/FontBBox [0 -200 1000 800] /ItalicAngle 0 /Ascent 800 /Descent -200 "
+        "/CapHeight 700 /StemV 80 >>",
     ]
 
 
@@ -143,3 +159,17 @@ def test_the_boxes_of_the_characters_stay_tight():
 def test_other_baselines_and_far_columns_stay_apart(move):
     page = _parse(f"20 100 Td (a) Tj {move} (_) Tj")
     assert page.cells(dp.CellKind.line_cells).text() == ["a", "_"]
+
+
+@pytest.mark.parametrize("matrix", ["1 0 0 1 20 100", "0 1 -1 0 100 20"])
+def test_a_glyph_without_advance_does_not_end_the_line(matrix):
+    page = _parse(f"{matrix} Tm (a,b) Tj", _font_with_a_comma_without_advance())
+    assert page.cells(dp.CellKind.line_cells).text() == ["a,b"]
+    assert page.cells(dp.CellKind.word_cells).text() == ["a,b"]
+
+
+def test_a_glyph_without_advance_does_not_reach_the_next_line():
+    page = _parse(
+        "20 100 Td (a,) Tj 12 -24 Td (b) Tj", _font_with_a_comma_without_advance()
+    )
+    assert page.cells(dp.CellKind.line_cells).text() == ["a,", "b"]
